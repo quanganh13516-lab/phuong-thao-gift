@@ -239,6 +239,16 @@
             background: #fffdf5;
         }
 
+        textarea.note-input {
+            resize: vertical;
+            min-height: 24px;
+            line-height: 1.35;
+            overflow: hidden;
+            display: block;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
         .text-center { text-align: center !important; }
         .text-right { text-align: right !important; }
         .text-left { text-align: left !important; }
@@ -292,6 +302,18 @@
             border: 1px solid #d1d5db;
             border-radius: 3px;
             display: inline-block;
+        }
+
+        .extra-amount-input {
+            width: 95px;
+            text-align: center;
+            padding: 2px 4px;
+            font-weight: bold;
+            border: 1px solid #d1d5db;
+            border-radius: 3px;
+            font-size: 9pt;
+            outline: none;
+            background: #fff;
         }
 
         .grand-total-row td {
@@ -541,11 +563,12 @@
                 display: table-row-group !important;
             }
 
-            input {
+            input, textarea {
                 border: none !important;
                 background: transparent !important;
                 outline: none !important;
                 box-shadow: none !important;
+                resize: none !important;
             }
         }
     </style>
@@ -707,9 +730,19 @@
                         <td id="subTotalDisplay" class="text-center font-bold">0 đ</td>
                         <td colspan="3"></td>
                     </tr>
+                    <tr class="table-footer">
+                        <td colspan="4" class="text-right font-bold">Giảm Giá:</td>
+                        <td class="text-center font-bold"><input type="text" inputmode="numeric" id="extraDiscountInput" class="extra-amount-input" value="0" placeholder="0" oninput="onDotMoneyInput(this)" style="color: #b91c1c;"></td>
+                        <td colspan="3"></td>
+                    </tr>
                     <tr class="table-footer discount-row">
                         <td colspan="4" class="text-right font-bold">Chiết khấu (<input type="number" id="discountPercent" class="discount-input" value="0" min="0" max="100" oninput="calculateGrandTotal()">%):</td>
                         <td id="discountAmountDisplay" class="text-center font-bold" style="color: #b91c1c;">- 0 đ</td>
+                        <td colspan="3"></td>
+                    </tr>
+                    <tr class="table-footer">
+                        <td colspan="4" class="text-right font-bold">Chi phí phụ / Nợ:</td>
+                        <td class="text-center font-bold"><input type="text" inputmode="numeric" id="extraFeeInput" class="extra-amount-input" value="0" placeholder="0" oninput="onDotMoneyInput(this)"></td>
                         <td colspan="3"></td>
                     </tr>
                     <tr class="table-footer grand-total-row">
@@ -808,6 +841,24 @@
 
     document.getElementById('lblDate').value = new Date().toLocaleDateString('vi-VN');
     document.getElementById('lblInvNo').value = 'PT' + Math.floor(100000 + Math.random() * 900000);
+
+    function parseDotNumber(val) {
+        if (val === null || val === undefined) return 0;
+        const digitsOnly = String(val).replace(/\D/g, '');
+        return digitsOnly ? parseFloat(digitsOnly) : 0;
+    }
+
+    function formatDotNumber(amount) {
+        const num = parseDotNumber(amount);
+        return new Intl.NumberFormat('vi-VN').format(num);
+    }
+
+    function onDotMoneyInput(inputEl) {
+        if (!inputEl) return;
+        const num = parseDotNumber(inputEl.value);
+        inputEl.value = new Intl.NumberFormat('vi-VN').format(num);
+        calculateGrandTotal();
+    }
 
     function formatImageUrl(url) {
         if (!url) return '';
@@ -1030,6 +1081,12 @@
         });
     }
 
+    function autoResizeTextarea(el) {
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = (el.scrollHeight) + 'px';
+    }
+
     function addNewRow(data = null) {
         const tbody = document.getElementById('invoiceTableBody');
         const rowCount = tbody.children.length;
@@ -1061,7 +1118,7 @@
                 </div>
             </td>
             <td class="col-note">
-                <input type="text" class="cell-input note-input text-center" value="${noteVal}" placeholder="Ghi chú...">
+                <textarea rows="1" class="cell-input note-input text-center" placeholder="Ghi chú..." oninput="autoResizeTextarea(this)">${noteVal}</textarea>
             </td>
             <td class="col-action">
                 <button class="btn-del" onclick="deleteRow(this)">X</button>
@@ -1071,6 +1128,7 @@
         tbody.appendChild(tr);
         updateSTT();
         calculateRow(tr.querySelector('.qty-input'));
+        autoResizeTextarea(tr.querySelector('.note-input'));
     }
 
     function triggerFileInput(container) {
@@ -1127,9 +1185,11 @@
             subTotal += total;
         });
 
+        const extraDiscount = parseDotNumber(document.getElementById('extraDiscountInput').value);
         const discountPercent = parseFloat(document.getElementById('discountPercent').value) || 0;
         const discountAmount = Math.round(subTotal * (discountPercent / 100));
-        const grandTotal = subTotal - discountAmount;
+        const extraFee = parseDotNumber(document.getElementById('extraFeeInput').value);
+        const grandTotal = subTotal - extraDiscount - discountAmount + extraFee;
 
         document.getElementById('totalQtyDisplay').innerText = totalQty;
         document.getElementById('subTotalDisplay').innerText = formatMoney(subTotal);
@@ -1164,7 +1224,9 @@
         const phone = document.getElementById('txtCustomerPhone').value.trim();
         const address = document.getElementById('txtCustomerAddress').value.trim();
         const date = document.getElementById('lblDate').value;
+        const extraDiscount = parseDotNumber(document.getElementById('extraDiscountInput').value);
         const discount = document.getElementById('discountPercent').value || 0;
+        const extraFee = parseDotNumber(document.getElementById('extraFeeInput').value);
 
         const items = [];
         document.querySelectorAll('#invoiceTableBody tr').forEach(tr => {
@@ -1184,7 +1246,9 @@
             phone,
             address,
             date,
+            extraDiscount,
             discount,
+            extraFee,
             items,
             updatedAt: new Date().toLocaleString('vi-VN')
         };
@@ -1213,8 +1277,10 @@
                         totalAmount += (parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0);
                     });
                 }
-                const discountAmt = totalAmount * ((parseFloat(d.discount) || 0) / 100);
-                const grandTotal = totalAmount - discountAmt;
+                const extraDiscAmt = parseDotNumber(d.extraDiscount);
+                const discountAmt = Math.round(totalAmount * ((parseFloat(d.discount) || 0) / 100));
+                const extraFeeAmt = parseDotNumber(d.extraFee);
+                const grandTotal = totalAmount - extraDiscAmt - discountAmt + extraFeeAmt;
 
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
@@ -1250,7 +1316,9 @@
         document.getElementById('txtCustomerPhone').value = draft.phone || '';
         document.getElementById('txtCustomerAddress').value = draft.address || '';
         document.getElementById('lblDate').value = draft.date || new Date().toLocaleDateString('vi-VN');
+        document.getElementById('extraDiscountInput').value = formatDotNumber(draft.extraDiscount || 0);
         document.getElementById('discountPercent').value = draft.discount || 0;
+        document.getElementById('extraFeeInput').value = formatDotNumber(draft.extraFee || 0);
 
         const tbody = document.getElementById('invoiceTableBody');
         tbody.innerHTML = '';
@@ -1261,6 +1329,7 @@
             addNewRow();
         }
 
+        calculateGrandTotal();
         closeDraftModal();
         alert(`📂 Đã tải hóa đơn nháp [${draftId}]!`);
     }
@@ -1304,40 +1373,60 @@
             }
         });
 
-        const inputs = area.querySelectorAll('input');
+        const fields = area.querySelectorAll('input, textarea');
         const tempSpans = [];
 
-        inputs.forEach(input => {
-            if (input.type === 'file') return;
-            if (input.closest('tr') && input.closest('tr').style.display === 'none') return;
+        fields.forEach(field => {
+            if (field.type === 'file') return;
+            if (field.closest('tr') && field.closest('tr').style.display === 'none') return;
 
             const span = document.createElement('span');
-            span.textContent = input.value || '';
+            if (field.classList.contains('extra-amount-input')) {
+                const numVal = parseDotNumber(field.value);
+                span.textContent = formatMoney(numVal);
+            } else {
+                span.textContent = field.value || '';
+            }
 
-            if (input.classList.contains('text-center')) {
+            if (field.classList.contains('text-center')) {
                 span.style.textAlign = 'center';
-            } else if (input.classList.contains('text-right')) {
+            } else if (field.classList.contains('text-right')) {
                 span.style.textAlign = 'right';
             } else {
                 span.style.textAlign = 'left';
             }
 
-            if (input.classList.contains('font-bold')) span.style.fontWeight = 'bold';
+            if (field.classList.contains('font-bold')) span.style.fontWeight = 'bold';
 
-            if (input.classList.contains('discount-input')) {
+            if (field.tagName.toLowerCase() === 'textarea') {
+                span.style.whiteSpace = 'pre-wrap';
+                span.style.wordBreak = 'break-word';
+                span.style.lineHeight = '1.35';
+            }
+
+            if (field.classList.contains('discount-input')) {
                 span.style.display = 'inline';
                 span.style.fontWeight = 'bold';
                 span.style.color = '#b91c1c';
                 span.style.margin = '0 1px';
+            } else if (field.classList.contains('extra-amount-input')) {
+                span.style.display = 'inline-block';
+                span.style.width = '100%';
+                span.style.fontSize = '9pt';
+                span.style.fontWeight = 'bold';
+                span.style.textAlign = 'center';
+                if (field.id === 'extraDiscountInput') {
+                    span.style.color = '#b91c1c';
+                }
             } else {
                 span.style.display = 'inline-block';
                 span.style.width = '100%';
                 span.style.fontSize = '9pt';
             }
 
-            input.style.display = 'none';
-            input.parentNode.insertBefore(span, input);
-            tempSpans.push({ input, span });
+            field.style.display = 'none';
+            field.parentNode.insertBefore(span, field);
+            tempSpans.push({ input: field, span });
         });
 
         let printStt = 1;
@@ -1500,11 +1589,20 @@
         const state = prepareDOMForExport();
 
         const invNo = document.getElementById('lblInvNo').value || 'PT';
+        const rawCustomerName = document.getElementById('txtCustomerName').value.trim();
+        const safeCustomerName = rawCustomerName
+            .replace(/[\\/:*?"<>|]/g, '')
+            .replace(/\s+/g, '_')
+            .trim();
+        const pdfFilename = safeCustomerName
+            ? `${safeCustomerName}.pdf`
+            : `Hoa_Don_Phuong_Thao_Gift_${invNo}.pdf`;
+
         const area = document.getElementById('invoiceArea');
 
         const opt = {
             margin:       0,
-            filename:     `Hoa_Don_Phuong_Thao_Gift_${invNo}.pdf`,
+            filename:     pdfFilename,
             image:        { type: 'jpeg', quality: 1.0 },
             html2canvas:  { 
                 scale: 3, 
