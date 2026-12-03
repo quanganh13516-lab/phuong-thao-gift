@@ -7,6 +7,7 @@
     
     <!-- PWA MANIFEST & META TAGS -->
     <meta name="theme-color" content="#7A1C1C">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Phương Thảo Gift">
@@ -663,9 +664,7 @@
                         <th style="width: 120px; text-align: center;">Thao Tác</th>
                     </tr>
                 </thead>
-                <tbody id="draftTableBody">
-                    <!-- Loaded dynamically -->
-                </tbody>
+                <tbody id="draftTableBody"></tbody>
             </table>
         </div>
 
@@ -777,62 +776,6 @@
 </div>
 
 <script>
-    /* PWA SERVICE WORKER REGISTRATION (INLINE BLOB URL) */
-    if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-            const swCode = `
-                const CACHE_NAME = 'ptgift-pwa-v3';
-                const ASSETS_TO_CACHE = [
-                    'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
-                    'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
-                    'https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Roboto:wght@400;500;700&display=swap',
-                    'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js',
-                    'https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js'
-                ];
-
-                self.addEventListener('install', (event) => {
-                    event.waitUntil(
-                        caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE))
-                    );
-                    self.skipWaiting();
-                });
-
-                self.addEventListener('activate', (event) => {
-                    event.waitUntil(
-                        caches.keys().then((keys) => {
-                            return Promise.all(
-                                keys.map((key) => {
-                                    if (key !== CACHE_NAME) return caches.delete(key);
-                                })
-                            );
-                        })
-                    );
-                    self.clients.claim();
-                });
-
-                self.addEventListener('fetch', (event) => {
-                    if (event.request.mode === 'navigate') {
-                        event.respondWith(
-                            fetch(event.request).catch(() => caches.match(event.request))
-                        );
-                        return;
-                    }
-                    event.respondWith(
-                        caches.match(event.request).then((cachedResponse) => {
-                            return cachedResponse || fetch(event.request);
-                        })
-                    );
-                });
-            `;
-            const blob = new Blob([swCode], { type: 'application/javascript' });
-            const blobURL = URL.createObjectURL(blob);
-
-            navigator.serviceWorker.register(blobURL)
-                .then(reg => console.log('✅ PWA Service Worker v3 sẵn sàng:', reg.scope))
-                .catch(err => console.log('⚠️ Đăng ký PWA SW:', err.message));
-        });
-    }
-
     const firebaseConfig = {
         databaseURL: "https://minagift-invoice-default-rtdb.asia-southeast1.firebasedatabase.app"
     };
@@ -842,13 +785,27 @@
     const rtdb = firebase.database();
 
     const DEFAULT_SVG_IMAGE = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23f8f9fa'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-size='10' fill='%23cccccc'>Phương Thảo Gift</text></svg>";
+    const MAX_DRAFT_IMAGE_CHARS = 65000;
 
     let dbProducts = [];
     let dbDrafts = [];
     let isCloudLoaded = false;
+    let hasUnsavedChanges = false;
+    let isSavingDraftNow = false;
 
     document.getElementById('lblDate').value = new Date().toLocaleDateString('vi-VN');
     document.getElementById('lblInvNo').value = 'PT' + Math.floor(100000 + Math.random() * 900000);
+
+    function markDirty() {
+        hasUnsavedChanges = true;
+    }
+
+    window.addEventListener('beforeunload', (event) => {
+        if (hasUnsavedChanges || isSavingDraftNow) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
 
     function parseDotNumber(val) {
         if (val === null || val === undefined) return 0;
@@ -873,12 +830,13 @@
         try {
             inputEl.setSelectionRange(newPos, newPos);
         } catch (e) {}
+        markDirty();
         calculateGrandTotal();
     }
 
     function formatImageUrl(url) {
         if (!url) return '';
-        url = url.trim();
+        url = String(url).trim();
         if (url.startsWith('data:')) return url;
 
         const driveMatch = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/id=([a-zA-Z0-9_-]+)/);
@@ -888,8 +846,21 @@
         return url;
     }
 
+    function findProductByCode(code) {
+        if (!code) return null;
+        const normalized = String(code).trim().toLowerCase();
+        return dbProducts.find(p => String(p.code || '').trim().toLowerCase() === normalized) || null;
+    }
+
+    function findProductImageByCode(code) {
+        const found = findProductByCode(code);
+        if (found && found.image) {
+            return formatImageUrl(found.image) || DEFAULT_SVG_IMAGE;
+        }
+        return DEFAULT_SVG_IMAGE;
+    }
+
     function initCloudSync() {
-        // Đồng bộ danh sách mã hàng
         rtdb.ref('products').on('value', (snapshot) => {
             const data = snapshot.val();
             dbProducts = [];
@@ -909,7 +880,6 @@
             document.getElementById('syncStatus').innerText = '⚠️ Mất kết nối đám mây! (Kiểm tra lại mạng hoặc Rules Firebase)';
         });
 
-        // Đồng bộ danh sách đơn nháp trên tất cả thiết bị
         rtdb.ref('drafts').on('value', (snapshot) => {
             const data = snapshot.val();
             dbDrafts = [];
@@ -1092,7 +1062,7 @@
 
     function filterProductList() {
         const keyword = (document.getElementById('searchProductInput').value || '').toLowerCase();
-        const filtered = dbProducts.filter(p => p.code.toLowerCase().includes(keyword));
+        const filtered = dbProducts.filter(p => String(p.code || '').toLowerCase().includes(keyword));
         renderManageTable(filtered);
     }
 
@@ -1124,7 +1094,7 @@
         const qtyVal = data ? data.qty : 1;
         const priceVal = data ? data.price : '';
         const noteVal = data ? data.note : '';
-        const imgVal = data ? data.image : DEFAULT_SVG_IMAGE;
+        const imgVal = (data && data.image) ? data.image : findProductImageByCode(codeVal);
 
         tr.innerHTML = `
             <td class="col-stt text-center stt-cell">${rowCount + 1}</td>
@@ -1132,10 +1102,10 @@
                 <input list="productList" class="cell-input code-input font-bold text-center" value="${codeVal}" placeholder="Mã hàng..." oninput="onCodeInput(this)">
             </td>
             <td class="col-qty">
-                <input type="number" class="cell-input qty-input text-center" value="${qtyVal}" min="1" oninput="calculateRow(this)">
+                <input type="number" class="cell-input qty-input text-center" value="${qtyVal}" min="1" oninput="calculateRow(this); markDirty();">
             </td>
             <td class="col-price">
-                <input type="number" class="cell-input price-input text-center" value="${priceVal}" placeholder="0" oninput="calculateRow(this)">
+                <input type="number" class="cell-input price-input text-center" value="${priceVal}" placeholder="0" oninput="calculateRow(this); markDirty();">
             </td>
             <td class="col-total text-center font-bold total-cell" data-value="0">0 đ</td>
             <td class="col-img">
@@ -1146,7 +1116,7 @@
                 </div>
             </td>
             <td class="col-note">
-                <textarea rows="1" class="cell-input note-input text-center" placeholder="Ghi chú..." oninput="autoResizeTextarea(this)">${noteVal}</textarea>
+                <textarea rows="1" class="cell-input note-input text-center" placeholder="Ghi chú..." oninput="autoResizeTextarea(this); markDirty();">${noteVal}</textarea>
             </td>
             <td class="col-action">
                 <button class="btn-del" onclick="deleteRow(this)">X</button>
@@ -1171,6 +1141,7 @@
                 const container = inputEl.closest('.img-upload-container');
                 const imgEl = container.querySelector('.product-thumb');
                 imgEl.src = compressedDataUrl;
+                markDirty();
             });
         }
     }
@@ -1178,13 +1149,14 @@
     function onCodeInput(inputEl) {
         const tr = inputEl.closest('tr');
         const code = inputEl.value.trim();
-        const found = dbProducts.find(p => p.code.toLowerCase() === code.toLowerCase());
+        const found = findProductByCode(code);
 
         if (found) {
             tr.querySelector('.price-input').value = found.price;
             const imgEl = tr.querySelector('.product-thumb');
             imgEl.src = found.image ? formatImageUrl(found.image) : DEFAULT_SVG_IMAGE;
         }
+        markDirty();
         calculateRow(inputEl);
     }
 
@@ -1229,6 +1201,7 @@
         const tr = btn.closest('tr');
         tr.remove();
         updateSTT();
+        markDirty();
         calculateGrandTotal();
     }
 
@@ -1265,9 +1238,23 @@
             const qty = tr.querySelector('.qty-input').value;
             const price = tr.querySelector('.price-input').value;
             const note = tr.querySelector('.note-input').value;
-            const image = tr.querySelector('.product-thumb').src;
+            const currentSrc = tr.querySelector('.product-thumb').src || '';
+            const catalogProd = findProductByCode(code);
+            const catalogImg = catalogProd ? formatImageUrl(catalogProd.image) : '';
+
+            let customImage = '';
+            if (currentSrc && currentSrc !== DEFAULT_SVG_IMAGE && currentSrc !== catalogImg) {
+                if (currentSrc.length <= MAX_DRAFT_IMAGE_CHARS) {
+                    customImage = currentSrc;
+                }
+            }
+
             if (code || price) {
-                items.push({ code, qty, price, note, image });
+                const rowItem = { code, qty, price, note };
+                if (customImage) {
+                    rowItem.customImage = customImage;
+                }
+                items.push(rowItem);
             }
         });
 
@@ -1288,10 +1275,12 @@
 
         const btnSaveDraft = document.getElementById('btnSaveDraft');
         let isFinished = false;
+        isSavingDraftNow = true;
 
         const resetSaveBtn = () => {
             if (isFinished) return;
             isFinished = true;
+            isSavingDraftNow = false;
             if (btnSaveDraft) {
                 btnSaveDraft.disabled = false;
                 btnSaveDraft.innerText = '💾 Lưu Nháp';
@@ -1303,13 +1292,13 @@
             btnSaveDraft.innerText = '⏳ Đang lưu...';
         }
 
-        // Tự mở khóa dự phòng sau 4 giây nếu mạng chậm
         const safetyTimer = setTimeout(resetSaveBtn, 4000);
 
         const safeKey = invNo.replace(/[.#$[\]]/g, '_');
         rtdb.ref('drafts/' + safeKey).set(draftData)
             .then(() => {
                 clearTimeout(safetyTimer);
+                hasUnsavedChanges = false;
                 resetSaveBtn();
                 alert(`✅ Đã lưu cập nhật hóa đơn [${invNo}] của khách "${customer}" lên đám mây thành công!`);
             })
@@ -1383,11 +1372,22 @@
         tbody.innerHTML = '';
 
         if (draft.items && draft.items.length > 0) {
-            draft.items.forEach(item => addNewRow(item));
+            draft.items.forEach(item => {
+                const catalogProd = findProductByCode(item.code);
+                const resolvedImage = catalogProd && catalogProd.image
+                    ? formatImageUrl(catalogProd.image)
+                    : (item.customImage || item.image || DEFAULT_SVG_IMAGE);
+
+                addNewRow({
+                    ...item,
+                    image: resolvedImage
+                });
+            });
         } else {
             addNewRow();
         }
 
+        hasUnsavedChanges = false;
         calculateGrandTotal();
         closeDraftModal();
         alert(`📂 Đã tải hóa đơn nháp [${draftId}]!`);
@@ -1688,11 +1688,19 @@
         }
     }
 
+    ['txtCustomerName', 'txtCustomerPhone', 'txtCustomerAddress', 'lblDate', 'lblInvNo', 'discountPercent'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', markDirty);
+        }
+    });
+
     window.onload = function() {
         initCloudSync();
         addNewRow();
         addNewRow();
         addNewRow();
+        hasUnsavedChanges = false;
     };
 </script>
 
