@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Phương Thảo Gift">
-    <link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22short_name%22%3A%22PT%20Gift%22%2C%22name%22%3A%22Ph%C6%B0%C6%A1ng%20Th%E1%BA%A3o%20Gift%20-%20Qu%E1%BA%A3n%20L%C3%BD%20H%C3%B3a%20%C4%90%C6%A1n%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%3Butf8%2C%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20512%20512'%3E%3Crect%20width%3D'512'%20height%3D'512'%20rx%3D'100'%20fill%3D'%237A1C1C'%2F%3E%3Ctext%20x%3D'50%25'%20y%3D'55%25'%20dominant-baseline%3D'middle'%20text-anchor%3D'middle'%20font-family%3D'sans-serif'%20font-weight%3D'bold'%20font-size%3D'220'%20fill%3D'%23D4AF37'%3EPT%3C%2Ftext%3E%3C%2Fsvg%3E%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%2C%22purpose%22%3A%22any%20maskable%22%7D%5D%2C%22start_url%22%3A%22.%22%2C%22background_color%22%3A%22%237A1C1C%22%2C%22theme_color%22%3A%22%237A1C1C%22%2C%22display%22%3A%22standalone%22%2C%22orientation%22%3A%22portrait%22%7D">
+    <link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22short_name%22%3A%22PT%20Gift%22%2C%22name%22%3A%22Ph%C6%B0%C6%A1ng%20Th%E1%BA%A3o%20Gift%20-%20Qu%E1%BA%A3n%20L%C3%BD%20H%C3%B3a%20%C4%90%C6%A1n%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data:image%2Fsvg%2Bxml%3Butf8%2C%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20512%20512'%3E%3Crect%20width%3D'512'%20height%3D'512'%20rx%3D'100'%20fill%3D'%237A1C1C'%2F%3E%3Ctext%20x%3D'50%25'%20y%3D'55%25'%20dominant-baseline%3D'middle'%20text-anchor%3D'middle'%20font-family%3D'sans-serif'%20font-weight%3D'bold'%20font-size%3D'220'%20fill%3D'%23D4AF37'%3EPT%3C%2Ftext%3E%3C%2Fsvg%3E%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%2C%22purpose%22%3A%22any%20maskable%22%7D%5D%2C%22start_url%22%3A%22.%22%2C%22background_color%22%3A%22%237A1C1C%22%2C%22theme_color%22%3A%22%237A1C1C%22%2C%22display%22%3A%22standalone%22%2C%22orientation%22%3A%22portrait%22%7D">
     <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='100' fill='%237A1C1C'/><text x='50%' y='55%' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='220' fill='%23D4AF37'>PT</text></svg>">
 
     <!-- Import html2pdf.js & html2canvas -->
@@ -420,6 +420,7 @@
             flex: 1;
             padding: 5px 2px;
             margin-top: 10px;
+            contain: content;
         }
 
         .product-card {
@@ -448,6 +449,7 @@
             border-radius: 4px;
             border: 1px solid #eee;
             margin-bottom: 5px;
+            background-color: #f8f9fa;
         }
 
         .product-card .card-code {
@@ -580,7 +582,7 @@
     <div class="toolbar-grid">
         <!-- Hàng 1 -->
         <button class="btn btn-manage" onclick="openProductModal()">📦 Kho Mã Hàng</button>
-        <button class="btn btn-draft-save" onclick="saveDraftInvoice()">💾 Lưu Nháp</button>
+        <button class="btn btn-draft-save" id="btnSaveDraft" onclick="saveDraftInvoice()">💾 Lưu Nháp</button>
         <button class="btn btn-draft-list" onclick="openDraftModal()">📂 Đơn Nháp (<span id="draftCountBadge">0</span>)</button>
 
         <!-- Hàng 2 -->
@@ -656,7 +658,7 @@
                     <tr>
                         <th style="width: 110px;">Mã Đơn</th>
                         <th>Khách Hàng</th>
-                        <th style="width: 120px;">Cập Nhật</th>
+                        <th style="width: 130px;">Cập Nhật</th>
                         <th style="width: 110px;">Tổng Tiền</th>
                         <th style="width: 120px; text-align: center;">Thao Tác</th>
                     </tr>
@@ -779,9 +781,8 @@
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
             const swCode = `
-                const CACHE_NAME = 'ptgift-pwa-v1';
+                const CACHE_NAME = 'ptgift-pwa-v3';
                 const ASSETS_TO_CACHE = [
-                    './',
                     'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
                     'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
                     'https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Roboto:wght@400;500;700&display=swap',
@@ -810,6 +811,12 @@
                 });
 
                 self.addEventListener('fetch', (event) => {
+                    if (event.request.mode === 'navigate') {
+                        event.respondWith(
+                            fetch(event.request).catch(() => caches.match(event.request))
+                        );
+                        return;
+                    }
                     event.respondWith(
                         caches.match(event.request).then((cachedResponse) => {
                             return cachedResponse || fetch(event.request);
@@ -821,7 +828,7 @@
             const blobURL = URL.createObjectURL(blob);
 
             navigator.serviceWorker.register(blobURL)
-                .then(reg => console.log('✅ PWA Service Worker sẵn sàng:', reg.scope))
+                .then(reg => console.log('✅ PWA Service Worker v3 sẵn sàng:', reg.scope))
                 .catch(err => console.log('⚠️ Đăng ký PWA SW:', err.message));
         });
     }
@@ -838,6 +845,7 @@
 
     let dbProducts = [];
     let dbDrafts = [];
+    let isCloudLoaded = false;
 
     document.getElementById('lblDate').value = new Date().toLocaleDateString('vi-VN');
     document.getElementById('lblInvNo').value = 'PT' + Math.floor(100000 + Math.random() * 900000);
@@ -855,8 +863,16 @@
 
     function onDotMoneyInput(inputEl) {
         if (!inputEl) return;
+        const startPos = inputEl.selectionStart;
+        const oldLen = inputEl.value.length;
         const num = parseDotNumber(inputEl.value);
-        inputEl.value = new Intl.NumberFormat('vi-VN').format(num);
+        const formatted = new Intl.NumberFormat('vi-VN').format(num);
+        inputEl.value = formatted;
+        const newLen = formatted.length;
+        const newPos = Math.max(0, startPos + (newLen - oldLen));
+        try {
+            inputEl.setSelectionRange(newPos, newPos);
+        } catch (e) {}
         calculateGrandTotal();
     }
 
@@ -883,7 +899,10 @@
                 });
             }
             populateDatalist();
-            renderManageTable(dbProducts);
+            if (document.getElementById('productModal').style.display === 'flex') {
+                filterProductList();
+            }
+            isCloudLoaded = true;
             document.getElementById('syncStatus').innerText = `✅ Đã đồng bộ đám mây (${dbProducts.length} mã hàng sẵn sàng)`;
         }, (error) => {
             console.error(error);
@@ -899,7 +918,11 @@
                     dbDrafts.push(data[key]);
                 });
             }
-            dbDrafts.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+            dbDrafts.sort((a, b) => {
+                const timeA = a.updatedTimestamp || 0;
+                const timeB = b.updatedTimestamp || 0;
+                return timeB - timeA;
+            });
             updateDraftBadge();
             if (document.getElementById('draftModal').style.display === 'flex') {
                 renderDraftTable();
@@ -912,6 +935,7 @@
     function openProductModal() {
         document.getElementById('productModal').style.display = 'flex';
         resetProductForm();
+        filterProductList();
     }
 
     function closeProductModal() {
@@ -935,7 +959,7 @@
                 const canvas = document.createElement('canvas');
                 let width = img.width;
                 let height = img.height;
-                const maxDim = 1200;
+                const maxDim = 800;
                 if (width > height && width > maxDim) {
                     height *= maxDim / width;
                     width = maxDim;
@@ -949,7 +973,7 @@
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(img, 0, 0, width, height);
-                callback(canvas.toDataURL('image/jpeg', 0.95));
+                callback(canvas.toDataURL('image/jpeg', 0.85));
             };
             img.onerror = function () {
                 alert('Tệp ảnh không hợp lệ hoặc bị lỗi! Vui lòng chọn lại file ảnh khác.');
@@ -1024,15 +1048,16 @@
         grid.innerHTML = '';
 
         if (products.length === 0) {
-            grid.innerHTML = `<div style="grid-column: 1 / -1; color: #777; padding: 30px; text-align: center;">Chưa có mã hàng nào trên hệ thống.</div>`;
+            grid.innerHTML = `<div style="grid-column: 1 / -1; color: #777; padding: 30px; text-align: center;">Chưa có mã hàng nào phù hợp.</div>`;
             return;
         }
 
+        const fragment = document.createDocumentFragment();
         products.forEach(p => {
             const card = document.createElement('div');
             card.className = 'product-card';
             card.innerHTML = `
-                <img src="${formatImageUrl(p.image) || DEFAULT_SVG_IMAGE}" alt="${p.code}">
+                <img src="${formatImageUrl(p.image) || DEFAULT_SVG_IMAGE}" alt="${p.code}" loading="lazy">
                 <div class="card-code">${p.code}</div>
                 <div class="card-price">${new Intl.NumberFormat('vi-VN').format(p.price)} đ</div>
                 <div class="card-actions">
@@ -1040,8 +1065,9 @@
                     <button class="btn" style="padding: 2px 5px; font-size: 0.75rem; background: #e53e3e; color: #fff;" onclick="deleteProduct('${p.code}')">Xóa</button>
                 </div>
             `;
-            grid.appendChild(card);
+            fragment.appendChild(card);
         });
+        grid.appendChild(fragment);
     }
 
     function editProduct(code, price) {
@@ -1065,7 +1091,7 @@
     }
 
     function filterProductList() {
-        const keyword = document.getElementById('searchProductInput').value.toLowerCase();
+        const keyword = (document.getElementById('searchProductInput').value || '').toLowerCase();
         const filtered = dbProducts.filter(p => p.code.toLowerCase().includes(keyword));
         renderManageTable(filtered);
     }
@@ -1073,12 +1099,14 @@
     function populateDatalist() {
         const datalist = document.getElementById('productList');
         datalist.innerHTML = '';
+        const fragment = document.createDocumentFragment();
         dbProducts.forEach(p => {
             const opt = document.createElement('option');
             opt.value = p.code;
             opt.label = `${new Intl.NumberFormat('vi-VN').format(p.price)} đ - ${p.code}`;
-            datalist.appendChild(opt);
+            fragment.appendChild(opt);
         });
+        datalist.appendChild(fragment);
     }
 
     function autoResizeTextarea(el) {
@@ -1112,7 +1140,7 @@
             <td class="col-total text-center font-bold total-cell" data-value="0">0 đ</td>
             <td class="col-img">
                 <div class="img-upload-container" onclick="triggerFileInput(this)">
-                    <img src="${imgVal}" class="product-thumb" alt="Ảnh sản phẩm">
+                    <img src="${imgVal}" class="product-thumb" alt="Ảnh sản phẩm" loading="lazy">
                     <span class="upload-hint">📷 Chọn ảnh</span>
                     <input type="file" accept="image/*" style="display:none !important;" onchange="handleImageUpload(this)">
                 </div>
@@ -1219,7 +1247,10 @@
     }
 
     function saveDraftInvoice() {
-        const invNo = document.getElementById('lblInvNo').value || 'PT_NHAP';
+        const invNoInput = document.getElementById('lblInvNo');
+        const invNo = invNoInput.value.trim() || 'PT' + Math.floor(100000 + Math.random() * 900000);
+        invNoInput.value = invNo;
+
         const customer = document.getElementById('txtCustomerName').value.trim() || 'Khách Lẻ';
         const phone = document.getElementById('txtCustomerPhone').value.trim();
         const address = document.getElementById('txtCustomerAddress').value.trim();
@@ -1240,6 +1271,7 @@
             }
         });
 
+        const now = Date.now();
         const draftData = {
             id: invNo,
             customer,
@@ -1250,16 +1282,41 @@
             discount,
             extraFee,
             items,
-            updatedAt: new Date().toLocaleString('vi-VN')
+            updatedAt: new Date(now).toLocaleString('vi-VN'),
+            updatedTimestamp: now
         };
+
+        const btnSaveDraft = document.getElementById('btnSaveDraft');
+        let isFinished = false;
+
+        const resetSaveBtn = () => {
+            if (isFinished) return;
+            isFinished = true;
+            if (btnSaveDraft) {
+                btnSaveDraft.disabled = false;
+                btnSaveDraft.innerText = '💾 Lưu Nháp';
+            }
+        };
+
+        if (btnSaveDraft) {
+            btnSaveDraft.disabled = true;
+            btnSaveDraft.innerText = '⏳ Đang lưu...';
+        }
+
+        // Tự mở khóa dự phòng sau 4 giây nếu mạng chậm
+        const safetyTimer = setTimeout(resetSaveBtn, 4000);
 
         const safeKey = invNo.replace(/[.#$[\]]/g, '_');
         rtdb.ref('drafts/' + safeKey).set(draftData)
             .then(() => {
-                alert(`✅ Đã lưu nháp hóa đơn [${invNo}] của khách "${customer}" lên đám mây thành công!`);
+                clearTimeout(safetyTimer);
+                resetSaveBtn();
+                alert(`✅ Đã lưu cập nhật hóa đơn [${invNo}] của khách "${customer}" lên đám mây thành công!`);
             })
             .catch((error) => {
-                alert(`Lỗi lưu nháp đám mây: ` + error.message);
+                clearTimeout(safetyTimer);
+                resetSaveBtn();
+                alert(`❌ Lỗi lưu nháp đám mây: ` + error.message);
             });
     }
 
@@ -1270,6 +1327,7 @@
         if (dbDrafts.length === 0) {
             tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #777; padding: 20px;">Chưa có hóa đơn nháp nào trên hệ thống đám mây.</td></tr>`;
         } else {
+            const fragment = document.createDocumentFragment();
             dbDrafts.forEach(d => {
                 let totalAmount = 0;
                 if (d.items) {
@@ -1293,8 +1351,9 @@
                         <button class="btn" style="padding: 3px 6px; font-size: 0.75rem; background: #e53e3e; color: #fff;" onclick="deleteDraft('${d.id}')">✕ Xóa</button>
                     </td>
                 `;
-                tbody.appendChild(tr);
+                fragment.appendChild(tr);
             });
+            tbody.appendChild(fragment);
         }
     }
 
